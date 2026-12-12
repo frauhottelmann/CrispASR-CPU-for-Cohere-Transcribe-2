@@ -1,32 +1,33 @@
-# Projekt: Cohere Transcribe 2 als lokale Spracherkennung (STT) für Home Assistant
+# Project: Cohere Transcribe 2 as local speech-to-text (STT) for Home Assistant
 
-## Ziel
-Cohere Transcribe 2 (Dezember 2026, Apache 2.0, 14 Sprachen inkl. Deutsch) lokal als
-Wyoming-STT-Dienst für die Home-Assistant-Assist-Pipeline betreiben – statt Whisper,
-wegen deutlich niedrigerer Fehlerrate auf Deutsch.
+## Goal
+Run Cohere Transcribe 2 (December 2026, Apache 2.0, 14 languages including German) locally as a
+Wyoming STT service for the Home Assistant Assist pipeline, instead of Whisper,
+because of its much lower error rate on German.
 
-## Bisherige Entscheidungen
-- Läuft **lokal**, zunächst **nur CPU** (Vulkan/GPU evtl. später).
-- Runtime: **CrispASR** (https://github.com/CrispStrobe/CrispASR), C++/ggml, Fork von whisper.cpp.
-  - Backend `cohere_v2` wird aus den GGUF-Metadaten erkannt; NICHT `--backend cohere` setzen (das ist das alte 03-2026-Modell).
-  - Hat einen **eigenen Wyoming-Server**: `crispasr --server -m model.gguf --port 8080 --wyoming-port 10300`.
-    Kein wyoming_openai-Proxy nötig.
-  - Meldet die per `-l` gesetzte Sprache (hier `de`) an Home Assistant; TTS wird nur gemeldet, wenn das Modell TTS kann.
-  - Weitere nützliche Flags: `--transcript-mode clean`, `--hotwords "A,B,C"`, `-t <threads>`.
-  - Für CPU gibt es upstream kein fertiges Image (nur CUDA) → eigener Build per GitHub Actions aus `.devops/main.Dockerfile`.
-  - Vulkan-Variante existiert: `.devops/main-vulkan.Dockerfile` und `docker-compose.vulkan.yml` im Repo
-    (braucht `/dev/dri` im Container, Gruppen `video`/`render`). `cohere_v2` initialisiert standardmäßig ein GPU-Backend (`crispasr_init_gpu_backend`); Vulkan-Performance dort ist upstream ungemessen (nur CUDA/Metal gemessen).
-- Modelle (Q8_0-GGUF auf Hugging Face):
-  - Nano (450M, ~482 MB): `cstr/cohere-transcribe-2.0-nano-GGUF` / `cohere-transcribe-2-nano-q8_0.gguf` (Standard)
-  - 2B (~2,2 GB): `cstr/cohere-transcribe-2.0-GGUF` / `cohere-transcribe-2-q8_0.gguf`
-  - Dateinamen gegen die Modellkarten in `hf_readmes/` von CrispASR v0.8.59 geprüft: stimmen (Nano q8_0 = 504 MB, 2B q8_0 = 2,3 GB).
-  Direkter HF-Zugriff war in der Sandbox gesperrt, Existenz der Repos auf huggingface.co also nicht live getestet.
-- Referenzwerte (4-Kern-CPU, fremder Test): Nano ~22x Echtzeit, 2B ~6,8x Echtzeit, 20-s-Clip in 2,7 s.
+## Decisions so far
+- Runs **locally**, **CPU only** for now (Vulkan/GPU possibly later).
+- Runtime: **CrispASR** (https://github.com/CrispStrobe/CrispASR), C++/ggml, a whisper.cpp fork.
+  - The `cohere_v2` backend is detected from the GGUF metadata; do NOT set `--backend cohere` (that is the old 03-2026 model).
+  - It has its **own Wyoming server**: `crispasr --server -m model.gguf --port 8080 --wyoming-port 10300`.
+    No wyoming_openai proxy needed.
+  - Reports the language set via `-l` (here `de`) to Home Assistant; TTS is only reported if the model supports TTS.
+  - Other useful flags: `--transcript-mode clean`, `--hotwords "A,B,C"`, `-t <threads>`.
+  - Upstream ships no prebuilt CPU image (CUDA only) → own build via GitHub Actions from `.devops/main.Dockerfile`.
+  - A Vulkan variant exists: `.devops/main-vulkan.Dockerfile` and `docker-compose.vulkan.yml` in the repo
+    (needs `/dev/dri` in the container, groups `video`/`render`). `cohere_v2` initializes a GPU backend by default (`crispasr_init_gpu_backend`); Vulkan performance there is unmeasured upstream (only CUDA/Metal measured).
+- Models (Q8_0 GGUF on Hugging Face):
+  - Nano (450M, ~482 MB): `cstr/cohere-transcribe-2.0-nano-GGUF` / `cohere-transcribe-2-nano-q8_0.gguf` (default)
+  - 2B (~2.2 GB): `cstr/cohere-transcribe-2.0-GGUF` / `cohere-transcribe-2-q8_0.gguf`
+  - File names checked against the model cards in `hf_readmes/` of CrispASR v0.8.59: they match (Nano q8_0 = 504 MB, 2B q8_0 = 2.3 GB).
+  Direct Hugging Face access was blocked in the sandbox; the download itself works on the real server (stack runs).
+- Reference figures (4-core CPU, third-party test): Nano ~22x real time, 2B ~6.8x real time, 20 s clip in 2.7 s.
 
-## Dateien in diesem Ordner
-- `docker-compose.yml`: Dienst `model-download` (lädt GGUF nach ./models) + Dienst `crispasr`
-  (fertiges Image von ghcr.io, gebaut per GitHub Actions; Ports 10300 Wyoming, 8080 HTTP-API).
-- `.env.example`: (nach `.env` kopieren) Modellwahl, Sprache, Threads, EXTRA_ARGS, UID/GID.
+## Files in this folder
+- `docker-compose.yml`: services `model-download` (fetches the GGUF into ./models), `hotword-sync`, and `crispasr`
+  (prebuilt image from ghcr.io, built by GitHub Actions; ports 10300 Wyoming, 8080 HTTP API).
+- `.env.example`: (copy to `.env`) model choice, language, threads, EXTRA_ARGS, UID/GID.
+- `README.md`: user-facing documentation (English).
 
 ## Start
 ```
@@ -34,52 +35,52 @@ mkdir -p models
 docker compose pull && docker compose up -d
 docker compose logs -f crispasr
 ```
-Home Assistant: Einstellungen > Geräte & Dienste > Wyoming hinzufügen, Host = IP, Port 10300,
-dann in der Sprachassistenten-Pipeline als Spracherkennung wählen.
+Home Assistant: Settings > Devices & services > add Wyoming, host = IP, port 10300,
+then select it as speech-to-text in the voice assistant pipeline.
 
-## Verifiziert (gegen CrispASR v0.8.59)
-- Tag v0.8.59 und `.devops/main.Dockerfile` existieren; Runtime-Image enthält curl (Healthcheck ok), `GET /health` existiert.
-- `.devops/run-server.sh` liest `CRISPASR_MODEL/LANGUAGE/PORT/EXTRA_ARGS`, `-l` wird gesetzt, `--wyoming-port`,
-  `--hotwords`, `--transcript-mode` sind im CLI vorhanden. Container-User ist uid 1000.
+## Verified (against CrispASR v0.8.59)
+- Tag v0.8.59 and `.devops/main.Dockerfile` exist; the runtime image contains curl (healthcheck ok), `GET /health` exists.
+- `.devops/run-server.sh` reads `CRISPASR_MODEL/LANGUAGE/PORT/EXTRA_ARGS`, `-l` is set, `--wyoming-port`,
+  `--hotwords`, `--transcript-mode` exist in the CLI. Container user is uid 1000.
 
-## Status (Stand 2026-12-12)
-Läuft produktiv auf CPU (Nano-Modell), Erkennung ist schnell genug.
-- Erledigt und am echten Server bestätigt: Images aus GitHub Actions gezogen, Stack gestartet (Modell-Download, Wyoming-Anbindung an Home Assistant),
-  `hotword-sync` gegen echtes Home Assistant (77 Namen geladen, 79 Hotwords inkl. 6 manueller), `hotwords.generated.txt` geprüft,
-  Sprachbefehle mit Gerätenamen getestet und vielversprechend.
-- Bewusst offen: Vulkan (iGPU) bleibt ungetestet, weil die CPU ausreicht. Bei Bedarf: Vergleich mit `COHERE_BENCH=1` (siehe Abschnitt Vulkan).
-- Optional: Wirkung der Hotwords systematisch messen (mit/ohne `HASS_TOKEN`); bei Fehltreffern `HOTWORDS_MAX` oder `--hotwords-boost` senken.
-- Hilfsskript: `scripts/smoke-test.sh test.wav` (Health, HTTP-Transkription, Wyoming-Port).
+## Status (as of 2026-12-12)
+Running in production on CPU (Nano model); recognition is fast enough.
+- Done and confirmed on the real server: images pulled from GitHub Actions, stack started (model download, Wyoming connection to Home Assistant),
+  `hotword-sync` against real Home Assistant (77 names loaded, 79 hotwords incl. 6 manual), `hotwords.generated.txt` reviewed,
+  voice commands with device names tested and promising.
+- Deliberately open: Vulkan (iGPU) stays untested because the CPU is sufficient. If needed: compare with `COHERE_BENCH=1` (see the Vulkan section).
+- Optional: measure the effect of hotwords systematically (with/without `HASS_TOKEN`); on false hits lower `HOTWORDS_MAX` or `--hotwords-boost`.
+- Helper script: `scripts/smoke-test.sh test.wav` (health, HTTP transcription, Wyoming port).
 
-## Hotwords (umgesetzt)
-- `config/hotwords.txt` (ein Begriff pro Zeile, manuell) + optional Namen aus Home Assistant → Dienst `hotword-sync` schreibt
-  `config/hotwords.generated.txt`, CrispASR lädt diese per `--hotwords-file` beim Start. Änderung = `docker compose up -d --force-recreate`
-  (der Sync läuft bei jedem Stack-Start neu, `docker compose restart crispasr` allein führt ihn NICHT aus).
-- Wirkt auch für Wyoming/Home Assistant (der Wyoming-Server nutzt die Start-Parameter). Anders als bei Whisper gibt es keinen Prompt aus HA.
-- Greedy-Bias auf Logits (`--hotwords-boost`, Default 2.0); wird bei `--beam-size` ignoriert, also keine Beam-Search nutzen.
-- Nur Hotwords aus Datei ODER `--hotwords` (die Datei überschreibt das Flag).
+## Hotwords (implemented)
+- `config/hotwords.txt` (one term per line, manual) + optional names from Home Assistant → the `hotword-sync` service writes
+  `config/hotwords.generated.txt`, CrispASR loads it via `--hotwords-file` at startup. To refresh: `docker compose up -d --force-recreate`
+  (the sync runs on every stack start; `docker compose restart crispasr` alone does NOT run it).
+- Also applies to Wyoming/Home Assistant (the Wyoming server uses the startup parameters). Unlike Whisper, there is no prompt from HA.
+- Greedy bias on logits (`--hotwords-boost`, default 2.0); ignored with `--beam-size`, so do not use beam search.
+- Hotwords come from the file OR `--hotwords` (the file overrides the flag).
 
-## Vulkan (umgesetzt, bewusst ungetestet)
-- `docker compose -f docker-compose.yml -f docker-compose.vulkan.yml pull && ... up -d` (Override: anderes Dockerfile, /dev/dri, Gruppen video/render, Image-Tag `-vulkan`).
-- Im Log nach dem Vulkan-Gerät suchen; Fallback auf CPU erzwingen mit `-ng` in EXTRA_ARGS, GPU erzwingen mit Env `COHERE_DEVICE=vulkan`.
-- Falls Vulkan langsamer als CPU ist (bei iGPUs möglich): CPU-Variante nutzen. Beides mit `COHERE_BENCH=1` vergleichen.
+## Vulkan (implemented, deliberately untested)
+- `docker compose -f docker-compose.yml -f docker-compose.vulkan.yml pull && ... up -d` (override: different Dockerfile, /dev/dri, groups video/render, image tag `-vulkan`).
+- Look for the Vulkan device in the log; force CPU with `-ng` in EXTRA_ARGS, force GPU with env `COHERE_DEVICE=vulkan`.
+- If Vulkan is slower than the CPU (possible on iGPUs): use the CPU variant. Compare both with `COHERE_BENCH=1`.
 
 ## Images via GitHub Actions
-- `.github/workflows/build-image.yml` baut CPU- und Vulkan-Image aus CrispASR-Tag (Input `crispasr_version`) und pusht nach `ghcr.io/frauhottelmann/crispasr-cohere:<tag>-cpu|-vulkan`. Kein lokaler Build mehr.
-- Start: Actions > "Build CrispASR images" > Run workflow. Paket danach auf "public" stellen (oder `docker login ghcr.io`).
+- `.github/workflows/build-image.yml` builds the CPU and Vulkan images from a CrispASR tag (input `crispasr_version`) and pushes to `ghcr.io/frauhottelmann/crispasr-cohere:<tag>-cpu|-vulkan`. No local build anymore.
+- Start: Actions > "Build CrispASR images" > Run workflow. Then set the package to "public" (or `docker login ghcr.io`).
 
 ## Dependabot
-- `.github/dependabot.yml`: wöchentliche Updates für GitHub Actions (gruppiert) und Image-Tags in den Compose-Dateien.
-- Nicht abgedeckt: der CrispASR-Tag (`CRISPASR_VERSION`, Workflow-Input) und das Basis-Image `curlimages/curl:latest` ohne feste Version. Neue CrispASR-Releases manuell prüfen und den Workflow mit dem neuen Tag starten.
+- `.github/dependabot.yml`: weekly updates for GitHub Actions (grouped), image tags in the compose files, and the sync service's Dockerfile and pip dependency.
+- Not covered: the CrispASR tag (`CRISPASR_VERSION`, workflow input) and the base image `curlimages/curl:latest` without a fixed version. Check new CrispASR releases manually and run the workflow with the new tag.
 
-## Hugging-Face-Token
-- Optional `HF_TOKEN` in `.env`; `model-download` sendet ihn als `Authorization: Bearer` (curl entfernt den Header bei Redirect auf fremde Hosts). Ohne Token wird kein Header gesendet.
+## Hugging Face token
+- Optional `HF_TOKEN` in `.env`; `model-download` sends it as `Authorization: Bearer` (curl drops the header on redirects to other hosts). Without a token no header is sent.
 
-## Hotword-Sync aus Home Assistant
-- `hotword-sync/sync.py` (Image `ghcr.io/frauhottelmann/crispasr-cohere-hotword-sync`, Workflow `build-hotword-sync.yml`): einmaliger Compose-Dienst,
-  CrispASR startet erst danach (`service_completed_successfully`). Aktiv, wenn `HASS_URL` und `HASS_TOKEN` (Admin-Token) in `.env` stehen.
-- Liest nur: für Assist freigegebene Entitäten (Namen + Aliase), Bereiche, Etagen. Priorität: genutzte Bereiche/Etagen > Namen aus Domains
-  light/switch/fan/media_player/climate/scene/todo > leere Bereiche > übrige Entitäten; manuelle Hotwords stehen immer vorn; Limit `HOTWORDS_MAX` (100).
-- Logik aus `wyoming-vulkan-whisper` übernommen. Fehlerfall: letzte erfolgreiche Liste (`config/.hotwords.auto.cache`), Stack startet immer.
-- Anders als bei Whisper nicht pro Äußerung, sondern nur beim Stack-Start (CrispASR liest die Liste nicht neu). Getestet: Logik (`hotword-sync/test_sync.py`)
-  und Websocket-Ablauf gegen einen Fake-HA; nicht gegen echtes Home Assistant. Wirkung auf die Erkennung mit vielen Hotwords ist ungemessen.
+## Hotword sync from Home Assistant
+- `hotword-sync/sync.py` (image `ghcr.io/frauhottelmann/crispasr-cohere-hotword-sync`, workflow `build-hotword-sync.yml`): one-shot compose service,
+  CrispASR starts only after it (`service_completed_successfully`). Active when `HASS_URL` and `HASS_TOKEN` (admin token) are set in `.env`.
+- Reads only: entities exposed to Assist (names + aliases), areas, floors. Priority: areas/floors in use > names from domains
+  light/switch/fan/media_player/climate/scene/todo > empty areas > other entities; manual hotwords always come first; limit `HOTWORDS_MAX` (100).
+- Logic adapted from `wyoming-vulkan-whisper`. On failure: last successful list (`config/.hotwords.auto.cache`); the stack always starts.
+- Unlike Whisper, not per utterance but only at stack start (CrispASR does not reload the list). Tested: logic (`hotword-sync/test_sync.py`),
+  websocket flow against a fake HA, and against real Home Assistant (77 names loaded). The effect on recognition with many hotwords is not measured systematically.

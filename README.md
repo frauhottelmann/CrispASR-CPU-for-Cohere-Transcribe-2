@@ -96,7 +96,7 @@ Reference figures from a third-party test on a 4-core CPU: Nano about 22x real t
 - Security: `HF_TOKEN` and `HASS_TOKEN` live only in your local `.env` (in `.gitignore`); never commit them.
 - Dependabot updates GitHub Actions, compose images and the sync service's Python dependency weekly.
   The CrispASR tag is not updated automatically.
-- Project notes and decisions: `CLAUDE.md` (in German).
+- Project notes and decisions: `CLAUDE.md`.
 
 ## Credits
 
