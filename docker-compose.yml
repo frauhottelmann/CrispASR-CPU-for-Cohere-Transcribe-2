@@ -1,15 +1,15 @@
-# Cohere Transcribe 2 (Nano oder 2B) als Wyoming-STT für Home Assistant – nur CPU
+# Cohere Transcribe 2 (Nano or 2B) as a Wyoming STT service for Home Assistant - CPU only
 #
-# CrispASR bringt einen eigenen Wyoming-Server mit (--wyoming-port),
-# ein zusätzlicher Proxy wie wyoming_openai ist daher nicht nötig.
+# CrispASR ships its own Wyoming server (--wyoming-port),
+# so an extra proxy such as wyoming_openai is not needed.
 #
 # Start:   docker compose up -d
 # Logs:    docker compose logs -f crispasr
-# In HA:   Einstellungen > Geräte & Dienste > Integration hinzufügen > Wyoming
-#          Host = IP dieses Rechners, Port = 10300
+# In HA:   Settings > Devices & services > Add integration > Wyoming
+#          Host = IP of this machine, port = 10300
 
 services:
-  # Lädt das GGUF-Modell einmalig in ./models herunter (überspringt, wenn vorhanden)
+  # Downloads the GGUF model into ./models once (skipped if it already exists)
   model-download:
     image: curlimages/curl:latest
     user: "${CRISPASR_UID:-1000}:${CRISPASR_GID:-1000}"
@@ -18,18 +18,18 @@ services:
     environment:
       HF_REPO: ${HF_REPO:-cstr/cohere-transcribe-2.0-nano-GGUF}
       MODEL_FILE: ${MODEL_FILE:-cohere-transcribe-2-nano-q8_0.gguf}
-    # Optional: Hugging-Face-Token (nur Lesezugriff nötig) für private/gated Repos oder höhere Limits.
-    # Kommt als Docker Secret (./secrets/hf_token), nicht als Umgebungsvariable.
+    # Optional: Hugging Face token (read access is enough) for private/gated repos or higher limits.
+    # Provided as a Docker secret (./secrets/hf_token), not as an environment variable.
     secrets:
       - hf_token
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         if [ -s "/models/$$MODEL_FILE" ]; then
-          echo "Modell /models/$$MODEL_FILE ist schon vorhanden."
+          echo "Model /models/$$MODEL_FILE already exists."
         else
-          echo "Lade $$HF_REPO/$$MODEL_FILE ..."
-          # Token nie als Argument übergeben (sichtbar in der Prozessliste): Header aus Datei lesen.
+          echo "Downloading $$HF_REPO/$$MODEL_FILE ..."
+          # Never pass the token as an argument (visible in the process list): read the header from a file.
           set --
           if [ -s /run/secrets/hf_token ]; then
             umask 077
@@ -46,9 +46,9 @@ services:
         fi
     restart: "no"
 
-  # Schreibt config/hotwords.generated.txt: manuelle Hotwords (config/hotwords.txt) plus Namen aus
-  # Home Assistant (nur wenn HASS_URL gesetzt und das Secret ./secrets/hass_token gefüllt ist). Schlägt der Abruf fehl, startet
-  # der Stack trotzdem (letzte erfolgreiche Liste aus dem Cache).
+  # Writes config/hotwords.generated.txt: manual hotwords (config/hotwords.txt) plus names from
+  # Home Assistant (only if HASS_URL is set and the secret ./secrets/hass_token is filled in). If the fetch
+  # fails, the stack still starts (last successful list from the cache).
   hotword-sync:
     image: ${HOTWORD_SYNC_IMAGE:-ghcr.io/frauhottelmann/crispasr-cohere-hotword-sync}:latest
     user: "${CRISPASR_UID:-1000}:${CRISPASR_GID:-1000}"
@@ -63,7 +63,7 @@ services:
     restart: "no"
 
   crispasr:
-    # Vorgebautes Image aus GitHub Actions (.github/workflows/build-image.yml)
+    # Prebuilt image from GitHub Actions (.github/workflows/build-image.yml)
     image: ${CRISPASR_IMAGE:-ghcr.io/frauhottelmann/crispasr-cohere}:${CRISPASR_VERSION:-v0.8.59}-cpu
     depends_on:
       model-download:
@@ -75,7 +75,7 @@ services:
       - no-new-privileges:true
     ports:
       - "10300:10300"   # Wyoming (Home Assistant)
-      - "8080:8080"     # OpenAI-kompatible HTTP-API, optional (zum Testen)
+      - "8080:8080"     # OpenAI-compatible HTTP API, optional (for testing)
     volumes:
       - ./models:/models:ro
       - crispasr-cache:/cache
@@ -84,10 +84,10 @@ services:
       CRISPASR_MODEL: /models/${MODEL_FILE:-cohere-transcribe-2-nano-q8_0.gguf}
       CRISPASR_LANGUAGE: ${LANGUAGE:-de}
       CRISPASR_PORT: 8080
-      # --wyoming-port startet den Wyoming-Server neben der HTTP-API.
-      # -t = CPU-Threads; Geschwindigkeit skaliert mit physischen Kernen.
-      # Optional ergänzen: --transcript-mode clean (entfernt "äh", Wiederholungen)
-      #                    --hotwords "Wohnzimmer,Rollladen,Küche"
+      # --wyoming-port starts the Wyoming server alongside the HTTP API.
+      # -t = CPU threads; speed scales with physical cores.
+      # Optional via EXTRA_ARGS: --transcript-mode clean (removes fillers and repetitions).
+      # Hotwords come from the file below (--hotwords-file); a --hotwords flag would be overridden by it.
       CRISPASR_EXTRA_ARGS: >-
         --wyoming-port 10300
         -t ${THREADS:-4}
@@ -104,8 +104,8 @@ services:
 volumes:
   crispasr-cache:
 
-# Docker Secrets aus Dateien (nicht Umgebungsvariablen). Dateien anlegen: scripts/init-secrets.sh
-# Leere Datei = Funktion aus (kein HF-Token bzw. kein Home-Assistant-Sync).
+# Docker secrets from files (not environment variables). Create the files with: scripts/init-secrets.sh
+# An empty file = feature off (no HF token / no Home Assistant sync).
 secrets:
   hf_token:
     file: ./secrets/hf_token

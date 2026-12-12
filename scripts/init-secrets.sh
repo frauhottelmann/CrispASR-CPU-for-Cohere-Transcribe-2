@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Legt die Docker-Secret-Dateien an (leer, Modus 600). Vorhandene Dateien bleiben unverändert.
-# Danach Token einfügen, ohne sie in die Shell-History zu schreiben, z. B.:
+# Creates the Docker secret files (empty, mode 600). Existing files are left unchanged.
+# Then add the tokens without writing them to the shell history, e.g.:
 #   read -rs T && printf '%s' "$T" > secrets/hass_token; unset T
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -10,5 +10,5 @@ for f in hf_token hass_token; do
   [ -e "secrets/$f" ] || : > "secrets/$f"
   chmod 600 "secrets/$f"
 done
-echo "secrets/ bereit: hf_token, hass_token (leer = Funktion aus)."
-echo "Besitzer muss CRISPASR_UID aus .env entsprechen (aktuell: $(id -u))."
+echo "secrets/ ready: hf_token, hass_token (empty = feature off)."
+echo "The owner must match CRISPASR_UID from .env (current user: $(id -u))."
