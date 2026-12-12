@@ -1,0 +1,49 @@
+# Projekt: Cohere Transcribe 2 als lokale Spracherkennung (STT) für Home Assistant
+
+## Ziel
+Cohere Transcribe 2 (Dezember 2026, Apache 2.0, 14 Sprachen inkl. Deutsch) lokal als
+Wyoming-STT-Dienst für die Home-Assistant-Assist-Pipeline betreiben – statt Whisper,
+wegen deutlich niedrigerer Fehlerrate auf Deutsch.
+
+## Bisherige Entscheidungen
+- Läuft **lokal**, zunächst **nur CPU** (Vulkan/GPU evtl. später).
+- Runtime: **CrispASR** (https://github.com/CrispStrobe/CrispASR), C++/ggml, Fork von whisper.cpp.
+  - Backend `cohere_v2` wird aus den GGUF-Metadaten erkannt; NICHT `--backend cohere` setzen (das ist das alte 03-2026-Modell).
+  - Hat einen **eigenen Wyoming-Server**: `crispasr --server -m model.gguf --port 8080 --wyoming-port 10300`.
+    Kein wyoming_openai-Proxy nötig.
+  - Meldet die per `-l` gesetzte Sprache (hier `de`) an Home Assistant; TTS wird nur gemeldet, wenn das Modell TTS kann.
+  - Weitere nützliche Flags: `--transcript-mode clean`, `--hotwords "A,B,C"`, `-t <threads>`.
+  - Für CPU gibt es kein fertiges Image (nur CUDA auf ghcr.io/crispstrobe/crispasr) → Build aus `.devops/main.Dockerfile`.
+  - Vulkan-Variante existiert: `.devops/main-vulkan.Dockerfile` und `docker-compose.vulkan.yml` im Repo
+    (braucht `/dev/dri` im Container, Gruppen `video`/`render`). Ob `cohere_v2` vollständig auf der GPU läuft, ist ungeprüft.
+- Modelle (Q8_0-GGUF auf Hugging Face):
+  - Nano (450M, ~482 MB): `cstr/cohere-transcribe-2.0-nano-GGUF` / `cohere-transcribe-2-nano-q8_0.gguf` (Standard)
+  - 2B (~2,2 GB): `cstr/cohere-transcribe-2.0-GGUF` / `cohere-transcribe-2-q8_0.gguf`
+  - Dateinamen gegen die Modellkarten in `hf_readmes/` von CrispASR v0.8.59 geprüft: stimmen (Nano q8_0 = 504 MB, 2B q8_0 = 2,3 GB).
+  Direkter HF-Zugriff war in der Sandbox gesperrt, Existenz der Repos auf huggingface.co also nicht live getestet.
+- Referenzwerte (4-Kern-CPU, fremder Test): Nano ~22x Echtzeit, 2B ~6,8x Echtzeit, 20-s-Clip in 2,7 s.
+
+## Dateien in diesem Ordner
+- `docker-compose.yml`: Dienst `model-download` (lädt GGUF nach ./models) + Dienst `crispasr`
+  (Build direkt aus dem GitHub-Repo, Tag v0.8.59; Ports 10300 Wyoming, 8080 HTTP-API).
+- `.env.example`: (nach `.env` kopieren) Modellwahl, Sprache, Threads, EXTRA_ARGS, UID/GID.
+
+## Start
+```
+mkdir -p models
+docker compose up -d --build
+docker compose logs -f crispasr
+```
+Home Assistant: Einstellungen > Geräte & Dienste > Wyoming hinzufügen, Host = IP, Port 10300,
+dann in der Sprachassistenten-Pipeline als Spracherkennung wählen.
+
+## Verifiziert (gegen CrispASR v0.8.59)
+- Tag v0.8.59 und `.devops/main.Dockerfile` existieren; Runtime-Image enthält curl (Healthcheck ok), `GET /health` existiert.
+- `.devops/run-server.sh` liest `CRISPASR_MODEL/LANGUAGE/PORT/EXTRA_ARGS`, `-l` wird gesetzt, `--wyoming-port`,
+  `--hotwords`, `--transcript-mode` sind im CLI vorhanden. Container-User ist uid 1000.
+
+## Offene Punkte
+- Build und ersten Start real testen (Docker nicht in der Sandbox).
+- Test per HTTP: `curl -F model=x -F language=de -F file=@test.wav http://localhost:8080/v1/audio/transcriptions`
+- Ggf. Vulkan-Variante aufsetzen.
+- Ggf. Hotwords für Raum-/Gerätenamen ergänzen.
