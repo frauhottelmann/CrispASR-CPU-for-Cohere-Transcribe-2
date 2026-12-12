@@ -1,0 +1,75 @@
+# Cohere Transcribe 2 (Nano oder 2B) als Wyoming-STT für Home Assistant – nur CPU
+#
+# CrispASR bringt einen eigenen Wyoming-Server mit (--wyoming-port),
+# ein zusätzlicher Proxy wie wyoming_openai ist daher nicht nötig.
+#
+# Start:   docker compose up -d --build
+# Logs:    docker compose logs -f crispasr
+# In HA:   Einstellungen > Geräte & Dienste > Integration hinzufügen > Wyoming
+#          Host = IP dieses Rechners, Port = 10300
+
+services:
+  # Lädt das GGUF-Modell einmalig in ./models herunter (überspringt, wenn vorhanden)
+  model-download:
+    image: curlimages/curl:latest
+    user: "${CRISPASR_UID:-1000}:${CRISPASR_GID:-1000}"
+    volumes:
+      - ./models:/models
+    environment:
+      HF_REPO: ${HF_REPO:-cstr/cohere-transcribe-2.0-nano-GGUF}
+      MODEL_FILE: ${MODEL_FILE:-cohere-transcribe-2-nano-q8_0.gguf}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -s "/models/$$MODEL_FILE" ]; then
+          echo "Modell /models/$$MODEL_FILE ist schon vorhanden."
+        else
+          echo "Lade $$HF_REPO/$$MODEL_FILE ..."
+          curl -fL --retry 5 -o "/models/$$MODEL_FILE.part" \
+            "https://huggingface.co/$$HF_REPO/resolve/main/$$MODEL_FILE" \
+          && mv "/models/$$MODEL_FILE.part" "/models/$$MODEL_FILE"
+        fi
+    restart: "no"
+
+  crispasr:
+    image: crispasr-local:${CRISPASR_VERSION:-v0.8.59}-cpu
+    build:
+      # Baut direkt aus dem GitHub-Repo, kein git clone nötig
+      context: https://github.com/CrispStrobe/CrispASR.git#${CRISPASR_VERSION:-v0.8.59}
+      dockerfile: .devops/main.Dockerfile
+    depends_on:
+      model-download:
+        condition: service_completed_successfully
+    user: "${CRISPASR_UID:-1000}:${CRISPASR_GID:-1000}"
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "10300:10300"   # Wyoming (Home Assistant)
+      - "8080:8080"     # OpenAI-kompatible HTTP-API, optional (zum Testen)
+    volumes:
+      - ./models:/models:ro
+      - crispasr-cache:/cache
+      - ./config:/config:ro
+    environment:
+      CRISPASR_MODEL: /models/${MODEL_FILE:-cohere-transcribe-2-nano-q8_0.gguf}
+      CRISPASR_LANGUAGE: ${LANGUAGE:-de}
+      CRISPASR_PORT: 8080
+      # --wyoming-port startet den Wyoming-Server neben der HTTP-API.
+      # -t = CPU-Threads; Geschwindigkeit skaliert mit physischen Kernen.
+      # Optional ergänzen: --transcript-mode clean (entfernt "äh", Wiederholungen)
+      #                    --hotwords "Wohnzimmer,Rollladen,Küche"
+      CRISPASR_EXTRA_ARGS: >-
+        --wyoming-port 10300
+        -t ${THREADS:-4}
+        --hotwords-file /config/hotwords.txt
+        ${EXTRA_ARGS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+volumes:
+  crispasr-cache:
