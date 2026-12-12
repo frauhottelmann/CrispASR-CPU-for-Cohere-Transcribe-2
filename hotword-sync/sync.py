@@ -2,7 +2,7 @@
 
 Läuft einmalig beim Start des Stacks (Compose-Dienst mit service_completed_successfully).
 Liest per Websocket-API nur: für Assist freigegebene Entitäten (Namen + Aliase), Bereiche, Etagen.
-Es wird nie ein Dienst aufgerufen. Das Token muss einem Administrator gehören.
+Es wird nie ein Dienst aufgerufen. Das Token kommt aus einem Docker Secret (HASS_TOKEN_FILE) und muss einem Administrator gehören.
 
 Ergebnis: OUT_FILE = manuelle Hotwords (MANUAL_FILE) + Namen aus Home Assistant, ohne Duplikate,
 auf HOTWORDS_MAX gekürzt. Schlägt der Abruf fehl, wird die zuletzt erfolgreiche Liste
@@ -153,9 +153,21 @@ def combine(manual: List[str], auto: List[str], limit: int) -> List[str]:
     return clean(list(manual) + list(auto))[:limit]
 
 
+def read_token() -> str:
+    """Token aus Docker Secret (HASS_TOKEN_FILE) lesen; HASS_TOKEN (Umgebungsvariable) nur als Fallback."""
+    path = os.environ.get("HASS_TOKEN_FILE", "").strip()
+    if path:
+        try:
+            with open(path, encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError as exc:
+            print(f"hotword-sync: WARNUNG Token-Datei {path} nicht lesbar ({exc})", file=sys.stderr)
+    return os.environ.get("HASS_TOKEN", "").strip()
+
+
 def main() -> int:
     url = os.environ.get("HASS_URL", "").strip()
-    token = os.environ.get("HASS_TOKEN", "").strip()
+    token = read_token()
     manual_file = os.environ.get("MANUAL_FILE", "/config/hotwords.txt")
     out_file = os.environ.get("OUT_FILE", "/config/hotwords.generated.txt")
     cache_file = os.environ.get("CACHE_FILE", "/config/.hotwords.auto.cache")
@@ -175,7 +187,7 @@ def main() -> int:
             print(f"hotword-sync: WARNUNG Abruf fehlgeschlagen ({exc}); "
                   f"nutze {len(auto)} Namen aus dem Cache", file=sys.stderr)
     else:
-        print("hotword-sync: HASS_URL/HASS_TOKEN nicht gesetzt, nutze nur manuelle Hotwords")
+        print("hotword-sync: HASS_URL oder Token (Secret hass_token) nicht gesetzt, nutze nur manuelle Hotwords")
 
     final = combine(manual, auto, limit)
     write_lines(out_file, final)

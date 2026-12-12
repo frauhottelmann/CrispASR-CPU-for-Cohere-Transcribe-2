@@ -49,7 +49,7 @@ Running in production on CPU (Nano model); recognition is fast enough.
   `hotword-sync` against real Home Assistant (77 names loaded, 79 hotwords incl. 6 manual), `hotwords.generated.txt` reviewed,
   voice commands with device names tested and promising.
 - Deliberately open: Vulkan (iGPU) stays untested because the CPU is sufficient. If needed: compare with `COHERE_BENCH=1` (see the Vulkan section).
-- Optional: measure the effect of hotwords systematically (with/without `HASS_TOKEN`); on false hits lower `HOTWORDS_MAX` or `--hotwords-boost`.
+- Optional: measure the effect of hotwords systematically (with/without the `hass_token` secret); on false hits lower `HOTWORDS_MAX` or `--hotwords-boost`.
 - Helper script: `scripts/smoke-test.sh test.wav` (health, HTTP transcription, Wyoming port).
 
 ## Hotwords (implemented)
@@ -73,12 +73,15 @@ Running in production on CPU (Nano model); recognition is fast enough.
 - `.github/dependabot.yml`: weekly updates for GitHub Actions (grouped), image tags in the compose files, and the sync service's Dockerfile and pip dependency.
 - Not covered: the CrispASR tag (`CRISPASR_VERSION`, workflow input) and the base image `curlimages/curl:latest` without a fixed version. Check new CrispASR releases manually and run the workflow with the new tag.
 
-## Hugging Face token
-- Optional `HF_TOKEN` in `.env`; `model-download` sends it as `Authorization: Bearer` (curl drops the header on redirects to other hosts). Without a token no header is sent.
+## Secrets (HF token, HA token)
+- Both tokens are Docker secrets (file-based, `./secrets/hf_token`, `./secrets/hass_token`, created by `scripts/init-secrets.sh`, mode 600, in `.gitignore`), NOT env vars.
+  Empty file = feature off. Files must be readable by `CRISPASR_UID` (non-swarm file secrets keep host owner/mode). Breaking change: `HF_TOKEN`/`HASS_TOKEN` in `.env` are no longer read by compose.
+- `model-download` writes `Authorization: Bearer ...` to a header file in /tmp and calls `curl -H @file`, so the token is never in argv; curl drops the header on redirects to other hosts. Without a token no header is sent.
+- `hotword-sync` reads the token from `HASS_TOKEN_FILE` (`/run/secrets/hass_token`); the `HASS_TOKEN` env var remains only as a fallback inside the script.
 
 ## Hotword sync from Home Assistant
 - `hotword-sync/sync.py` (image `ghcr.io/frauhottelmann/crispasr-cohere-hotword-sync`, workflow `build-hotword-sync.yml`): one-shot compose service,
-  CrispASR starts only after it (`service_completed_successfully`). Active when `HASS_URL` and `HASS_TOKEN` (admin token) are set in `.env`.
+  CrispASR starts only after it (`service_completed_successfully`). Active when `HASS_URL` is set in `.env` and the `hass_token` secret holds an admin token.
 - Reads only: entities exposed to Assist (names + aliases), areas, floors. Priority: areas/floors in use > names from domains
   light/switch/fan/media_player/climate/scene/todo > empty areas > other entities; manual hotwords always come first; limit `HOTWORDS_MAX` (100).
 - Logic adapted from `wyoming-vulkan-whisper`. On failure: last successful list (`config/.hotwords.auto.cache`); the stack always starts.
