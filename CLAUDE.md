@@ -42,13 +42,14 @@ dann in der Sprachassistenten-Pipeline als Spracherkennung wählen.
 - `.devops/run-server.sh` liest `CRISPASR_MODEL/LANGUAGE/PORT/EXTRA_ARGS`, `-l` wird gesetzt, `--wyoming-port`,
   `--hotwords`, `--transcript-mode` sind im CLI vorhanden. Container-User ist uid 1000.
 
-## Offene Punkte (nur noch am echten Server prüfbar, nicht in der Sandbox)
-1. Ghcr-Paket `crispasr-cohere` auf "public" stellen, Workflow ist gebaut (v0.8.59 cpu + vulkan, CI grün).
-2. `docker compose pull && docker compose up -d`, dann `scripts/smoke-test.sh test.wav` (Health, HTTP-Transkription, Wyoming-Port).
-3. Prüfen, dass die HF-Repos/Dateinamen live existieren (Download im Log von `model-download`).
-4. In Home Assistant Wyoming-Integration hinzufügen (Host, Port 10300) und Pipeline umstellen.
-5. `config/hotwords.txt` an eigene Raum-/Gerätenamen anpassen (aktuell nur Beispiele).
-6. Optional: Vulkan (iGPU) gegen CPU mit `COHERE_BENCH=1` vergleichen, bei kleinem Unterschied CPU behalten.
+## Status (Stand 2026-12-12)
+Läuft produktiv auf CPU (Nano-Modell), Erkennung ist schnell genug.
+- Erledigt und am echten Server bestätigt: Images aus GitHub Actions gezogen, Stack gestartet (Modell-Download, Wyoming-Anbindung an Home Assistant),
+  `hotword-sync` gegen echtes Home Assistant (77 Namen geladen, 79 Hotwords inkl. 6 manueller), `hotwords.generated.txt` geprüft,
+  Sprachbefehle mit Gerätenamen getestet und vielversprechend.
+- Bewusst offen: Vulkan (iGPU) bleibt ungetestet, weil die CPU ausreicht. Bei Bedarf: Vergleich mit `COHERE_BENCH=1` (siehe Abschnitt Vulkan).
+- Optional: Wirkung der Hotwords systematisch messen (mit/ohne `HASS_TOKEN`); bei Fehltreffern `HOTWORDS_MAX` oder `--hotwords-boost` senken.
+- Hilfsskript: `scripts/smoke-test.sh test.wav` (Health, HTTP-Transkription, Wyoming-Port).
 
 ## Hotwords (umgesetzt)
 - `config/hotwords.txt` (ein Begriff pro Zeile, manuell) + optional Namen aus Home Assistant → Dienst `hotword-sync` schreibt
@@ -58,7 +59,7 @@ dann in der Sprachassistenten-Pipeline als Spracherkennung wählen.
 - Greedy-Bias auf Logits (`--hotwords-boost`, Default 2.0); wird bei `--beam-size` ignoriert, also keine Beam-Search nutzen.
 - Nur Hotwords aus Datei ODER `--hotwords` (die Datei überschreibt das Flag).
 
-## Vulkan (umgesetzt, ungetestet)
+## Vulkan (umgesetzt, bewusst ungetestet)
 - `docker compose -f docker-compose.yml -f docker-compose.vulkan.yml pull && ... up -d` (Override: anderes Dockerfile, /dev/dri, Gruppen video/render, Image-Tag `-vulkan`).
 - Im Log nach dem Vulkan-Gerät suchen; Fallback auf CPU erzwingen mit `-ng` in EXTRA_ARGS, GPU erzwingen mit Env `COHERE_DEVICE=vulkan`.
 - Falls Vulkan langsamer als CPU ist (bei iGPUs möglich): CPU-Variante nutzen. Beides mit `COHERE_BENCH=1` vergleichen.
