@@ -1,10 +1,10 @@
-# Vulkan-Variante (AMD/Intel-GPU, auch iGPU) als Override zur CPU-Compose-Datei.
+# Vulkan variant (AMD/Intel GPU, including iGPUs) as an override of the CPU compose file.
 #
 # Start:  docker compose -f docker-compose.yml -f docker-compose.vulkan.yml up -d
 # Logs:   docker compose -f docker-compose.yml -f docker-compose.vulkan.yml logs -f crispasr
 #
-# Voraussetzung: /dev/dri auf dem Host (ls /dev/dri), Mesa-Treiber (RADV/ANV) installiert.
-# Bei "Unable to find group render" die numerischen GIDs in .env setzen:
+# Requirements: /dev/dri on the host (ls /dev/dri), Mesa drivers (RADV/ANV) installed.
+# On "Unable to find group render", set the numeric GIDs in .env:
 #   VIDEO_GID=$(getent group video | cut -d: -f3)   RENDER_GID=$(getent group render | cut -d: -f3)
 services:
   crispasr:

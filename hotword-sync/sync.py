@@ -1,14 +1,14 @@
-"""Schreibt eine Hotword-Liste für CrispASR aus den Namen in Home Assistant.
+"""Writes a hotword list for CrispASR from the names in Home Assistant.
 
-Läuft einmalig beim Start des Stacks (Compose-Dienst mit service_completed_successfully).
-Liest per Websocket-API nur: für Assist freigegebene Entitäten (Namen + Aliase), Bereiche, Etagen.
-Es wird nie ein Dienst aufgerufen. Das Token kommt aus einem Docker Secret (HASS_TOKEN_FILE) und muss einem Administrator gehören.
+Runs once at stack start (compose service with service_completed_successfully).
+Via the websocket API it reads only: entities exposed to Assist (names + aliases), areas, floors.
+It never calls a service. The token comes from a Docker secret (HASS_TOKEN_FILE) and must belong to an administrator.
 
-Ergebnis: OUT_FILE = manuelle Hotwords (MANUAL_FILE) + Namen aus Home Assistant, ohne Duplikate,
-auf HOTWORDS_MAX gekürzt. Schlägt der Abruf fehl, wird die zuletzt erfolgreiche Liste
-(CACHE_FILE) weiterverwendet; der Stack startet in jedem Fall.
+Result: OUT_FILE = manual hotwords (MANUAL_FILE) + names from Home Assistant, without duplicates,
+truncated to HOTWORDS_MAX. If the fetch fails, the last successful list (CACHE_FILE) is reused;
+the stack starts in any case.
 
-Die Auswahl- und Prioritätslogik ist aus wyoming-vulkan-whisper (MIT) übernommen.
+The selection and priority logic is adapted from wyoming-vulkan-whisper (MIT).
 """
 
 from __future__ import annotations
@@ -20,14 +20,14 @@ from typing import Any, Awaitable, Callable, Dict, Iterable, List, Set
 
 import aiohttp
 
-# Domains, deren Namen laut ausgesprochen werden (höchste Priorität unter den Entitäten).
+# Domains whose names are spoken aloud (highest priority among entities).
 PRIORITY_DOMAINS = {"light", "switch", "fan", "media_player", "climate", "scene", "todo"}
 
 Command = Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]
 
 
 def clean(names: Iterable[str]) -> List[str]:
-    """Whitespace normalisieren, Kommas entfernen (Trennzeichen bei CrispASR), Duplikate raus."""
+    """Normalize whitespace, remove commas (CrispASR separator), drop duplicates."""
     seen: Set[str] = set()
     out: List[str] = []
     for n in names:
@@ -48,7 +48,7 @@ def places(records: List[Dict[str, Any]], key: str, used: Set[Any], in_use: bool
 
 
 async def load_tiers(command: Command) -> List[List[str]]:
-    """Gibt Namenslisten nach Priorität zurück (wichtigste zuerst)."""
+    """Return name lists by priority (most important first)."""
     msg = await command({"type": "homeassistant/expose_entity/list"})
     exposed = {
         eid
@@ -88,7 +88,7 @@ async def load_tiers(command: Command) -> List[List[str]]:
         if area:
             used_areas.add(area)
         name = friendly.get(eid) or e.get("name") or e.get("original_name") or ""
-        # Name und Aliase bleiben zusammen, damit beim Kürzen ganze Entitäten fallen.
+        # Name and aliases stay together, so truncation drops whole entities.
         names = ([name] if name else []) + list(e.get("aliases") or [])
         (priority if eid.split(".", 1)[0] in PRIORITY_DOMAINS else other).extend(names)
 
@@ -112,11 +112,11 @@ async def fetch_names(base_url: str, token: str, timeout: float = 15.0) -> List[
         async with session.ws_connect(ws_url, max_msg_size=0) as ws:
             msg = await ws.receive_json()
             if msg.get("type") != "auth_required":
-                raise RuntimeError(f"auth_required erwartet, bekam {msg}")
+                raise RuntimeError(f"expected auth_required, got {msg}")
             await ws.send_json({"type": "auth", "access_token": token})
             msg = await ws.receive_json()
             if msg.get("type") != "auth_ok":
-                raise RuntimeError(f"Authentifizierung fehlgeschlagen: {msg}")
+                raise RuntimeError(f"Authentication failed: {msg}")
 
             counter = 0
 
@@ -127,8 +127,8 @@ async def fetch_names(base_url: str, token: str, timeout: float = 15.0) -> List[
                 reply = await ws.receive_json()
                 if not reply.get("success"):
                     code = (reply.get("error") or {}).get("code")
-                    hint = " (Token muss einem Administrator gehören)" if code == "unauthorized" else ""
-                    raise RuntimeError(f"{payload['type']} fehlgeschlagen: {reply}{hint}")
+                    hint = " (the token must belong to an administrator)" if code == "unauthorized" else ""
+                    raise RuntimeError(f"{payload['type']} failed: {reply}{hint}")
                 return reply
 
             return await load_tiers(command)
@@ -154,14 +154,14 @@ def combine(manual: List[str], auto: List[str], limit: int) -> List[str]:
 
 
 def read_token() -> str:
-    """Token aus Docker Secret (HASS_TOKEN_FILE) lesen; HASS_TOKEN (Umgebungsvariable) nur als Fallback."""
+    """Read the token from the Docker secret (HASS_TOKEN_FILE); HASS_TOKEN (env var) only as a fallback."""
     path = os.environ.get("HASS_TOKEN_FILE", "").strip()
     if path:
         try:
             with open(path, encoding="utf-8") as f:
                 return f.read().strip()
         except OSError as exc:
-            print(f"hotword-sync: WARNUNG Token-Datei {path} nicht lesbar ({exc})", file=sys.stderr)
+            print(f"hotword-sync: WARNING token file {path} not readable ({exc})", file=sys.stderr)
     return os.environ.get("HASS_TOKEN", "").strip()
 
 
@@ -181,17 +181,17 @@ def main() -> int:
             tiers = asyncio.run(fetch_names(url, token))
             auto = clean(n for tier in tiers for n in tier)
             write_lines(cache_file, auto)
-            print(f"hotword-sync: {len(auto)} Namen aus Home Assistant geladen")
-        except Exception as exc:  # Stack soll immer starten
+            print(f"hotword-sync: loaded {len(auto)} names from Home Assistant")
+        except Exception as exc:  # the stack must always start
             auto = read_lines(cache_file)
-            print(f"hotword-sync: WARNUNG Abruf fehlgeschlagen ({exc}); "
-                  f"nutze {len(auto)} Namen aus dem Cache", file=sys.stderr)
+            print(f"hotword-sync: WARNING fetch failed ({exc}); "
+                  f"using {len(auto)} names from the cache", file=sys.stderr)
     else:
-        print("hotword-sync: HASS_URL oder Token (Secret hass_token) nicht gesetzt, nutze nur manuelle Hotwords")
+        print("hotword-sync: HASS_URL or token (secret hass_token) not set, using manual hotwords only")
 
     final = combine(manual, auto, limit)
     write_lines(out_file, final)
-    print(f"hotword-sync: {len(final)} Hotwords in {out_file} (Limit {limit}, manuell {len(manual)})")
+    print(f"hotword-sync: {len(final)} hotwords in {out_file} (limit {limit}, manual {len(manual)})")
     return 0
 
 

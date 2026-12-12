@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # Versionen der Actions in .github/workflows/ (checkout, buildx, login, build-push)
+  # Versions of the actions used in .github/workflows/ (checkout, buildx, login, build-push)
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -9,13 +9,13 @@ updates:
       actions:
         patterns: ["*"]
 
-  # Image-Tags in docker-compose*.yml (z. B. curlimages/curl)
+  # Image tags in docker-compose*.yml (e.g. curlimages/curl)
   - package-ecosystem: "docker-compose"
     directory: "/"
     schedule:
       interval: "weekly"
 
-  # Basis-Image des Hotword-Sync-Dienstes
+  # Base image of the hotword-sync service
   - package-ecosystem: "docker"
     directory: "/hotword-sync"
     schedule:

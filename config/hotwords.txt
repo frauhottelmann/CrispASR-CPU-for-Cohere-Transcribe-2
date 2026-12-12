@@ -1,3 +1,5 @@
+# Manual hotwords, one term per line (lines starting with # are ignored).
+# These are example German room names; replace them with the terms you actually say.
 Wohnzimmer
 Schlafzimmer
 Küche
