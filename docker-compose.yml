@@ -18,8 +18,10 @@ services:
     environment:
       HF_REPO: ${HF_REPO:-cstr/cohere-transcribe-2.0-nano-GGUF}
       MODEL_FILE: ${MODEL_FILE:-cohere-transcribe-2-nano-q8_0.gguf}
-      # Optional: Hugging-Face-Token (nur Lesezugriff nötig) für private/gated Repos oder höhere Limits
-      HF_TOKEN: ${HF_TOKEN:-}
+    # Optional: Hugging-Face-Token (nur Lesezugriff nötig) für private/gated Repos oder höhere Limits.
+    # Kommt als Docker Secret (./secrets/hf_token), nicht als Umgebungsvariable.
+    secrets:
+      - hf_token
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -27,24 +29,36 @@ services:
           echo "Modell /models/$$MODEL_FILE ist schon vorhanden."
         else
           echo "Lade $$HF_REPO/$$MODEL_FILE ..."
-          curl -fL --retry 5 ${HF_TOKEN:+--header "Authorization: Bearer $$HF_TOKEN"} \
+          # Token nie als Argument übergeben (sichtbar in der Prozessliste): Header aus Datei lesen.
+          set --
+          if [ -s /run/secrets/hf_token ]; then
+            umask 077
+            printf 'Authorization: Bearer %s\n' "$$(tr -d '\r\n' < /run/secrets/hf_token)" > /tmp/hf_header
+            set -- -H @/tmp/hf_header
+          fi
+          curl -fL --retry 5 "$$@" \
             -o "/models/$$MODEL_FILE.part" \
             "https://huggingface.co/$$HF_REPO/resolve/main/$$MODEL_FILE" \
           && mv "/models/$$MODEL_FILE.part" "/models/$$MODEL_FILE"
+          rc=$$?
+          rm -f /tmp/hf_header
+          exit $$rc
         fi
     restart: "no"
 
   # Schreibt config/hotwords.generated.txt: manuelle Hotwords (config/hotwords.txt) plus Namen aus
-  # Home Assistant (nur wenn HASS_URL und HASS_TOKEN gesetzt sind). Schlägt der Abruf fehl, startet
+  # Home Assistant (nur wenn HASS_URL gesetzt und das Secret ./secrets/hass_token gefüllt ist). Schlägt der Abruf fehl, startet
   # der Stack trotzdem (letzte erfolgreiche Liste aus dem Cache).
   hotword-sync:
     image: ${HOTWORD_SYNC_IMAGE:-ghcr.io/frauhottelmann/crispasr-cohere-hotword-sync}:latest
     user: "${CRISPASR_UID:-1000}:${CRISPASR_GID:-1000}"
     volumes:
       - ./config:/config
+    secrets:
+      - hass_token
     environment:
       HASS_URL: ${HASS_URL:-}
-      HASS_TOKEN: ${HASS_TOKEN:-}
+      HASS_TOKEN_FILE: /run/secrets/hass_token
       HOTWORDS_MAX: ${HOTWORDS_MAX:-100}
     restart: "no"
 
@@ -89,3 +103,11 @@ services:
 
 volumes:
   crispasr-cache:
+
+# Docker Secrets aus Dateien (nicht Umgebungsvariablen). Dateien anlegen: scripts/init-secrets.sh
+# Leere Datei = Funktion aus (kein HF-Token bzw. kein Home-Assistant-Sync).
+secrets:
+  hf_token:
+    file: ./secrets/hf_token
+  hass_token:
+    file: ./secrets/hass_token

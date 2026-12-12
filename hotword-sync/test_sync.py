@@ -46,4 +46,15 @@ open(f"{d}/c", "w").write("Cache Name\n")
 os.environ.update(env)
 assert sync.main() == 0                                      # HA nicht erreichbar -> Cache, kein Fehler
 assert sync.read_lines(f"{d}/o") == ["Rollladen", "Cache Name"]
+tf = f"{d}/tok"
+open(tf, "w").write("  geheim\n")
+os.environ.pop("HASS_TOKEN", None)
+os.environ["HASS_TOKEN_FILE"] = tf
+assert sync.read_token() == "geheim"                         # Secret-Datei, Whitespace entfernt
+os.environ["HASS_TOKEN_FILE"] = f"{d}/fehlt"
+os.environ["HASS_TOKEN"] = "fallback"
+assert sync.read_token() == "fallback"                       # Datei fehlt -> Env-Fallback
+open(tf, "w").write("")
+os.environ["HASS_TOKEN_FILE"] = tf; os.environ.pop("HASS_TOKEN")
+assert sync.read_token() == ""                               # leeres Secret = Sync aus
 print("ok")

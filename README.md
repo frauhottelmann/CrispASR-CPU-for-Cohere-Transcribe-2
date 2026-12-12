@@ -15,11 +15,13 @@ proxy is needed. Runs on the CPU, optionally with Vulkan (AMD/Intel GPU).
 | `hotword-sync/` | Fetches names from Home Assistant and writes the hotword list |
 | `config/hotwords.txt` | Manual hotwords, one term per line |
 | `scripts/smoke-test.sh` | Checks health, HTTP transcription and the Wyoming port |
+| `scripts/init-secrets.sh` | Creates the Docker secret files in `secrets/` |
 
 ## Quick start
 
 ```sh
 cp .env.example .env        # adjust as needed
+scripts/init-secrets.sh     # creates secrets/hf_token and secrets/hass_token (empty = feature off)
 mkdir -p models
 docker compose pull
 docker compose up -d
@@ -45,14 +47,33 @@ scripts/smoke-test.sh test.wav
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `HF_REPO`, `MODEL_FILE` | Nano (q8_0) | Model. Alternatively the 2B model (more accurate, about 3x slower), see `.env.example` |
-| `HF_TOKEN` | empty | Optional Hugging Face token for the download |
 | `LANGUAGE` | `de` | Recognition language, also reported to Home Assistant |
 | `THREADS` | `4` | CPU threads (scales with physical cores) |
 | `EXTRA_ARGS` | empty | Extra CrispASR flags, e.g. `--transcript-mode clean` (removes fillers and repetitions) |
-| `HASS_URL`, `HASS_TOKEN` | empty | Enable the hotword sync from Home Assistant |
+| `HASS_URL` | empty | Home Assistant URL; together with the `hass_token` secret it enables the hotword sync |
 | `HOTWORDS_MAX` | `100` | Upper limit of the hotword list |
 | `CRISPASR_VERSION` | `v0.8.59` | Image tag |
 | `CRISPASR_UID`, `CRISPASR_GID` | `1000` | Owner of `./models` and `./config` |
+
+### Secrets
+
+Tokens are passed as Docker secrets (files under `secrets/`, mounted at `/run/secrets/` in the container), not as
+environment variables, so they do not show up in `docker inspect` or the process environment.
+
+| File | Content | Used by |
+| --- | --- | --- |
+| `secrets/hf_token` | Hugging Face token (type "Read"), only for private/gated repos or higher download limits | `model-download` |
+| `secrets/hass_token` | Long-lived access token of a Home Assistant **administrator** | `hotword-sync` |
+
+An empty file switches the feature off. Write a token without leaving it in your shell history:
+
+```sh
+read -rs T && printf '%s' "$T" > secrets/hass_token; unset T
+```
+
+The files must be readable by `CRISPASR_UID` (file secrets keep the host file's owner and mode). The `model-download`
+service hands the token to curl through a short-lived header file, so it never appears in a process list.
+`secrets/` is in `.gitignore`.
 
 The backend is detected from the GGUF metadata. Do not set `--backend cohere`; that is the older model.
 
@@ -62,7 +83,7 @@ Hotwords improve recognition of room and device names. With greedy decoding, Cri
 the first tokens of each hotword (`--hotwords-boost`, default 2.0). They are ignored with beam search (`--beam-size`).
 
 - **Manual:** `config/hotwords.txt`, one term per line.
-- **Automatic from Home Assistant:** With `HASS_URL` and `HASS_TOKEN` (long-lived token of an **administrator**),
+- **Automatic from Home Assistant:** With `HASS_URL` and the `hass_token` secret (long-lived token of an **administrator**),
   the `hotword-sync` service reads, read-only and at startup, the names and aliases of entities exposed to Assist,
   plus areas and floors. Priority: areas and floors in use, then names from light, switch, fan, media player,
   climate, scene and todo, then empty areas, then remaining entities. Manual entries always come first.
@@ -93,7 +114,7 @@ Reference figures from a third-party test on a 4-core CPU: Nano about 22x real t
 
 ## Notes
 
-- Security: `HF_TOKEN` and `HASS_TOKEN` live only in your local `.env` (in `.gitignore`); never commit them.
+- Security: tokens live only in `secrets/` (in `.gitignore`); never commit them.
 - Dependabot updates GitHub Actions, compose images and the sync service's Python dependency weekly.
   The CrispASR tag is not updated automatically.
 - Project notes and decisions: `CLAUDE.md`.
