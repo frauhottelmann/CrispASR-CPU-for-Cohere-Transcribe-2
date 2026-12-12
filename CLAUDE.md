@@ -15,7 +15,7 @@ wegen deutlich niedrigerer Fehlerrate auf Deutsch.
   - Weitere nützliche Flags: `--transcript-mode clean`, `--hotwords "A,B,C"`, `-t <threads>`.
   - Für CPU gibt es kein fertiges Image (nur CUDA auf ghcr.io/crispstrobe/crispasr) → Build aus `.devops/main.Dockerfile`.
   - Vulkan-Variante existiert: `.devops/main-vulkan.Dockerfile` und `docker-compose.vulkan.yml` im Repo
-    (braucht `/dev/dri` im Container, Gruppen `video`/`render`). Ob `cohere_v2` vollständig auf der GPU läuft, ist ungeprüft.
+    (braucht `/dev/dri` im Container, Gruppen `video`/`render`). `cohere_v2` initialisiert standardmäßig ein GPU-Backend (`crispasr_init_gpu_backend`); Vulkan-Performance dort ist upstream ungemessen (nur CUDA/Metal gemessen).
 - Modelle (Q8_0-GGUF auf Hugging Face):
   - Nano (450M, ~482 MB): `cstr/cohere-transcribe-2.0-nano-GGUF` / `cohere-transcribe-2-nano-q8_0.gguf` (Standard)
   - 2B (~2,2 GB): `cstr/cohere-transcribe-2.0-GGUF` / `cohere-transcribe-2-q8_0.gguf`
@@ -53,3 +53,8 @@ dann in der Sprachassistenten-Pipeline als Spracherkennung wählen.
 - Wirkt auch für Wyoming/Home Assistant (der Wyoming-Server nutzt die Start-Parameter). Anders als bei Whisper gibt es keinen Prompt aus HA.
 - Greedy-Bias auf Logits (`--hotwords-boost`, Default 2.0); wird bei `--beam-size` ignoriert, also keine Beam-Search nutzen.
 - Nur Hotwords aus Datei ODER `--hotwords` (die Datei überschreibt das Flag).
+
+## Vulkan (umgesetzt, ungetestet)
+- `docker compose -f docker-compose.yml -f docker-compose.vulkan.yml up -d --build` (Override: anderes Dockerfile, /dev/dri, Gruppen video/render, Image-Tag `-vulkan`).
+- Im Log nach dem Vulkan-Gerät suchen; Fallback auf CPU erzwingen mit `-ng` in EXTRA_ARGS, GPU erzwingen mit Env `COHERE_DEVICE=vulkan`.
+- Falls Vulkan langsamer als CPU ist (bei iGPUs möglich): CPU-Variante nutzen. Beides mit `COHERE_BENCH=1` vergleichen.
