@@ -1,2 +1,6 @@
 models/
 .env
+config/hotwords.generated.txt
+config/.hotwords.auto.cache
+config/*.tmp
+__pycache__/

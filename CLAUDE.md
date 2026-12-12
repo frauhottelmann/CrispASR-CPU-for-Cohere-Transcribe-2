@@ -51,7 +51,9 @@ dann in der Sprachassistenten-Pipeline als Spracherkennung wählen.
 6. Optional: Vulkan (iGPU) gegen CPU mit `COHERE_BENCH=1` vergleichen, bei kleinem Unterschied CPU behalten.
 
 ## Hotwords (umgesetzt)
-- `config/hotwords.txt` (ein Begriff pro Zeile) wird per `--hotwords-file` beim Start geladen; Änderung = `docker compose restart crispasr`.
+- `config/hotwords.txt` (ein Begriff pro Zeile, manuell) + optional Namen aus Home Assistant → Dienst `hotword-sync` schreibt
+  `config/hotwords.generated.txt`, CrispASR lädt diese per `--hotwords-file` beim Start. Änderung = `docker compose up -d --force-recreate`
+  (der Sync läuft bei jedem Stack-Start neu, `docker compose restart crispasr` allein führt ihn NICHT aus).
 - Wirkt auch für Wyoming/Home Assistant (der Wyoming-Server nutzt die Start-Parameter). Anders als bei Whisper gibt es keinen Prompt aus HA.
 - Greedy-Bias auf Logits (`--hotwords-boost`, Default 2.0); wird bei `--beam-size` ignoriert, also keine Beam-Search nutzen.
 - Nur Hotwords aus Datei ODER `--hotwords` (die Datei überschreibt das Flag).
@@ -71,3 +73,12 @@ dann in der Sprachassistenten-Pipeline als Spracherkennung wählen.
 
 ## Hugging-Face-Token
 - Optional `HF_TOKEN` in `.env`; `model-download` sendet ihn als `Authorization: Bearer` (curl entfernt den Header bei Redirect auf fremde Hosts). Ohne Token wird kein Header gesendet.
+
+## Hotword-Sync aus Home Assistant
+- `hotword-sync/sync.py` (Image `ghcr.io/frauhottelmann/crispasr-cohere-hotword-sync`, Workflow `build-hotword-sync.yml`): einmaliger Compose-Dienst,
+  CrispASR startet erst danach (`service_completed_successfully`). Aktiv, wenn `HASS_URL` und `HASS_TOKEN` (Admin-Token) in `.env` stehen.
+- Liest nur: für Assist freigegebene Entitäten (Namen + Aliase), Bereiche, Etagen. Priorität: genutzte Bereiche/Etagen > Namen aus Domains
+  light/switch/fan/media_player/climate/scene/todo > leere Bereiche > übrige Entitäten; manuelle Hotwords stehen immer vorn; Limit `HOTWORDS_MAX` (100).
+- Logik aus `wyoming-vulkan-whisper` übernommen. Fehlerfall: letzte erfolgreiche Liste (`config/.hotwords.auto.cache`), Stack startet immer.
+- Anders als bei Whisper nicht pro Äußerung, sondern nur beim Stack-Start (CrispASR liest die Liste nicht neu). Getestet: Logik (`hotword-sync/test_sync.py`)
+  und Websocket-Ablauf gegen einen Fake-HA; nicht gegen echtes Home Assistant. Wirkung auf die Erkennung mit vielen Hotwords ist ungemessen.
