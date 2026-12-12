@@ -1,6 +1,6 @@
 # Vulkan-Variante (AMD/Intel-GPU, auch iGPU) als Override zur CPU-Compose-Datei.
 #
-# Start:  docker compose -f docker-compose.yml -f docker-compose.vulkan.yml up -d --build
+# Start:  docker compose -f docker-compose.yml -f docker-compose.vulkan.yml up -d
 # Logs:   docker compose -f docker-compose.yml -f docker-compose.vulkan.yml logs -f crispasr
 #
 # Voraussetzung: /dev/dri auf dem Host (ls /dev/dri), Mesa-Treiber (RADV/ANV) installiert.
@@ -8,9 +8,7 @@
 #   VIDEO_GID=$(getent group video | cut -d: -f3)   RENDER_GID=$(getent group render | cut -d: -f3)
 services:
   crispasr:
-    image: crispasr-local:${CRISPASR_VERSION:-v0.8.59}-vulkan
-    build:
-      dockerfile: .devops/main-vulkan.Dockerfile
+    image: ${CRISPASR_IMAGE:-ghcr.io/frauhottelmann/crispasr-cohere}:${CRISPASR_VERSION:-v0.8.59}-vulkan
     group_add:
       - "${VIDEO_GID:-video}"
       - "${RENDER_GID:-render}"

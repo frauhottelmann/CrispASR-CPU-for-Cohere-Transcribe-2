@@ -31,7 +31,7 @@ wegen deutlich niedrigerer Fehlerrate auf Deutsch.
 ## Start
 ```
 mkdir -p models
-docker compose up -d --build
+docker compose pull && docker compose up -d
 docker compose logs -f crispasr
 ```
 Home Assistant: Einstellungen > Geräte & Dienste > Wyoming hinzufügen, Host = IP, Port 10300,
@@ -55,6 +55,10 @@ dann in der Sprachassistenten-Pipeline als Spracherkennung wählen.
 - Nur Hotwords aus Datei ODER `--hotwords` (die Datei überschreibt das Flag).
 
 ## Vulkan (umgesetzt, ungetestet)
-- `docker compose -f docker-compose.yml -f docker-compose.vulkan.yml up -d --build` (Override: anderes Dockerfile, /dev/dri, Gruppen video/render, Image-Tag `-vulkan`).
+- `docker compose -f docker-compose.yml -f docker-compose.vulkan.yml pull && ... up -d` (Override: anderes Dockerfile, /dev/dri, Gruppen video/render, Image-Tag `-vulkan`).
 - Im Log nach dem Vulkan-Gerät suchen; Fallback auf CPU erzwingen mit `-ng` in EXTRA_ARGS, GPU erzwingen mit Env `COHERE_DEVICE=vulkan`.
 - Falls Vulkan langsamer als CPU ist (bei iGPUs möglich): CPU-Variante nutzen. Beides mit `COHERE_BENCH=1` vergleichen.
+
+## Images via GitHub Actions
+- `.github/workflows/build-image.yml` baut CPU- und Vulkan-Image aus CrispASR-Tag (Input `crispasr_version`) und pusht nach `ghcr.io/frauhottelmann/crispasr-cohere:<tag>-cpu|-vulkan`. Kein lokaler Build mehr.
+- Start: Actions > "Build CrispASR images" > Run workflow. Paket danach auf "public" stellen (oder `docker login ghcr.io`).

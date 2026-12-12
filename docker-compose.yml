@@ -3,7 +3,7 @@
 # CrispASR bringt einen eigenen Wyoming-Server mit (--wyoming-port),
 # ein zusätzlicher Proxy wie wyoming_openai ist daher nicht nötig.
 #
-# Start:   docker compose up -d --build
+# Start:   docker compose up -d
 # Logs:    docker compose logs -f crispasr
 # In HA:   Einstellungen > Geräte & Dienste > Integration hinzufügen > Wyoming
 #          Host = IP dieses Rechners, Port = 10300
@@ -32,11 +32,8 @@ services:
     restart: "no"
 
   crispasr:
-    image: crispasr-local:${CRISPASR_VERSION:-v0.8.59}-cpu
-    build:
-      # Baut direkt aus dem GitHub-Repo, kein git clone nötig
-      context: https://github.com/CrispStrobe/CrispASR.git#${CRISPASR_VERSION:-v0.8.59}
-      dockerfile: .devops/main.Dockerfile
+    # Vorgebautes Image aus GitHub Actions (.github/workflows/build-image.yml)
+    image: ${CRISPASR_IMAGE:-ghcr.io/frauhottelmann/crispasr-cohere}:${CRISPASR_VERSION:-v0.8.59}-cpu
     depends_on:
       model-download:
         condition: service_completed_successfully
