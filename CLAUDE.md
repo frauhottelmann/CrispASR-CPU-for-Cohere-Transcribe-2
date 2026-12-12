@@ -62,3 +62,7 @@ dann in der Sprachassistenten-Pipeline als Spracherkennung wählen.
 ## Images via GitHub Actions
 - `.github/workflows/build-image.yml` baut CPU- und Vulkan-Image aus CrispASR-Tag (Input `crispasr_version`) und pusht nach `ghcr.io/frauhottelmann/crispasr-cohere:<tag>-cpu|-vulkan`. Kein lokaler Build mehr.
 - Start: Actions > "Build CrispASR images" > Run workflow. Paket danach auf "public" stellen (oder `docker login ghcr.io`).
+
+## Dependabot
+- `.github/dependabot.yml`: wöchentliche Updates für GitHub Actions (gruppiert) und Image-Tags in den Compose-Dateien.
+- Nicht abgedeckt: der CrispASR-Tag (`CRISPASR_VERSION`, Workflow-Input) und das Basis-Image `curlimages/curl:latest` ohne feste Version. Neue CrispASR-Releases manuell prüfen und den Workflow mit dem neuen Tag starten.
