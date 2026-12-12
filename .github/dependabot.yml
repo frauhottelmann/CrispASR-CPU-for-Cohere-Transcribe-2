@@ -14,3 +14,14 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+
+  # Basis-Image des Hotword-Sync-Dienstes
+  - package-ecosystem: "docker"
+    directory: "/hotword-sync"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "pip"
+    directory: "/hotword-sync"
+    schedule:
+      interval: "weekly"

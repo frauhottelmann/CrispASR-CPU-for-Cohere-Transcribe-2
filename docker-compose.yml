@@ -34,11 +34,27 @@ services:
         fi
     restart: "no"
 
+  # Schreibt config/hotwords.generated.txt: manuelle Hotwords (config/hotwords.txt) plus Namen aus
+  # Home Assistant (nur wenn HASS_URL und HASS_TOKEN gesetzt sind). Schlägt der Abruf fehl, startet
+  # der Stack trotzdem (letzte erfolgreiche Liste aus dem Cache).
+  hotword-sync:
+    image: ${HOTWORD_SYNC_IMAGE:-ghcr.io/frauhottelmann/crispasr-cohere-hotword-sync}:latest
+    user: "${CRISPASR_UID:-1000}:${CRISPASR_GID:-1000}"
+    volumes:
+      - ./config:/config
+    environment:
+      HASS_URL: ${HASS_URL:-}
+      HASS_TOKEN: ${HASS_TOKEN:-}
+      HOTWORDS_MAX: ${HOTWORDS_MAX:-100}
+    restart: "no"
+
   crispasr:
     # Vorgebautes Image aus GitHub Actions (.github/workflows/build-image.yml)
     image: ${CRISPASR_IMAGE:-ghcr.io/frauhottelmann/crispasr-cohere}:${CRISPASR_VERSION:-v0.8.59}-cpu
     depends_on:
       model-download:
+        condition: service_completed_successfully
+      hotword-sync:
         condition: service_completed_successfully
     user: "${CRISPASR_UID:-1000}:${CRISPASR_GID:-1000}"
     security_opt:
@@ -61,7 +77,7 @@ services:
       CRISPASR_EXTRA_ARGS: >-
         --wyoming-port 10300
         -t ${THREADS:-4}
-        --hotwords-file /config/hotwords.txt
+        --hotwords-file /config/hotwords.generated.txt
         ${EXTRA_ARGS:-}
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health >/dev/null"]
