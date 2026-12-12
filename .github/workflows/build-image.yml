@@ -35,6 +35,7 @@ jobs:
         with:
           repository: CrispStrobe/CrispASR
           ref: ${{ env.CRISPASR_VERSION }}
+          submodules: recursive  # ggml ist ein Submodul, ohne bricht cmake ab
 
       - name: Image-Name (kleingeschrieben) bestimmen
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/crispasr-cohere" >> "$GITHUB_ENV"
