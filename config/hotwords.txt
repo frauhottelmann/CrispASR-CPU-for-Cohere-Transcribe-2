@@ -1,0 +1,6 @@
+Wohnzimmer
+Schlafzimmer
+Küche
+Rollladen
+Esszimmer
+Arbeitszimmer

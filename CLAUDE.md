@@ -47,3 +47,9 @@ dann in der Sprachassistenten-Pipeline als Spracherkennung wählen.
 - Test per HTTP: `curl -F model=x -F language=de -F file=@test.wav http://localhost:8080/v1/audio/transcriptions`
 - Ggf. Vulkan-Variante aufsetzen.
 - Ggf. Hotwords für Raum-/Gerätenamen ergänzen.
+
+## Hotwords (umgesetzt)
+- `config/hotwords.txt` (ein Begriff pro Zeile) wird per `--hotwords-file` beim Start geladen; Änderung = `docker compose restart crispasr`.
+- Wirkt auch für Wyoming/Home Assistant (der Wyoming-Server nutzt die Start-Parameter). Anders als bei Whisper gibt es keinen Prompt aus HA.
+- Greedy-Bias auf Logits (`--hotwords-boost`, Default 2.0); wird bei `--beam-size` ignoriert, also keine Beam-Search nutzen.
+- Nur Hotwords aus Datei ODER `--hotwords` (die Datei überschreibt das Flag).

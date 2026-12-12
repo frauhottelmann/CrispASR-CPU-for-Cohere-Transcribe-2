@@ -49,6 +49,7 @@ services:
     volumes:
       - ./models:/models:ro
       - crispasr-cache:/cache
+      - ./config:/config:ro
     environment:
       CRISPASR_MODEL: /models/${MODEL_FILE:-cohere-transcribe-2-nano-q8_0.gguf}
       CRISPASR_LANGUAGE: ${LANGUAGE:-de}
@@ -60,6 +61,7 @@ services:
       CRISPASR_EXTRA_ARGS: >-
         --wyoming-port 10300
         -t ${THREADS:-4}
+        --hotwords-file /config/hotwords.txt
         ${EXTRA_ARGS:-}
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health >/dev/null"]
