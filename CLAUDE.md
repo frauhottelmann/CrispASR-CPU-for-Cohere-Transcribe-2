@@ -42,10 +42,13 @@ dann in der Sprachassistenten-Pipeline als Spracherkennung wählen.
 - `.devops/run-server.sh` liest `CRISPASR_MODEL/LANGUAGE/PORT/EXTRA_ARGS`, `-l` wird gesetzt, `--wyoming-port`,
   `--hotwords`, `--transcript-mode` sind im CLI vorhanden. Container-User ist uid 1000.
 
-## Offene Punkte
-- Ersten Start real testen (Docker nicht in der Sandbox).
-- Test per HTTP: `curl -F model=x -F language=de -F file=@test.wav http://localhost:8080/v1/audio/transcriptions`
-- Hotwords in `config/hotwords.txt` an eigene Raum-/Gerätenamen anpassen.
+## Offene Punkte (nur noch am echten Server prüfbar, nicht in der Sandbox)
+1. Ghcr-Paket `crispasr-cohere` auf "public" stellen, Workflow ist gebaut (v0.8.59 cpu + vulkan, CI grün).
+2. `docker compose pull && docker compose up -d`, dann `scripts/smoke-test.sh test.wav` (Health, HTTP-Transkription, Wyoming-Port).
+3. Prüfen, dass die HF-Repos/Dateinamen live existieren (Download im Log von `model-download`).
+4. In Home Assistant Wyoming-Integration hinzufügen (Host, Port 10300) und Pipeline umstellen.
+5. `config/hotwords.txt` an eigene Raum-/Gerätenamen anpassen (aktuell nur Beispiele).
+6. Optional: Vulkan (iGPU) gegen CPU mit `COHERE_BENCH=1` vergleichen, bei kleinem Unterschied CPU behalten.
 
 ## Hotwords (umgesetzt)
 - `config/hotwords.txt` (ein Begriff pro Zeile) wird per `--hotwords-file` beim Start geladen; Änderung = `docker compose restart crispasr`.
