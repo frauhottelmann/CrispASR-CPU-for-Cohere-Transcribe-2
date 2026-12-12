@@ -13,7 +13,7 @@ wegen deutlich niedrigerer Fehlerrate auf Deutsch.
     Kein wyoming_openai-Proxy nötig.
   - Meldet die per `-l` gesetzte Sprache (hier `de`) an Home Assistant; TTS wird nur gemeldet, wenn das Modell TTS kann.
   - Weitere nützliche Flags: `--transcript-mode clean`, `--hotwords "A,B,C"`, `-t <threads>`.
-  - Für CPU gibt es kein fertiges Image (nur CUDA auf ghcr.io/crispstrobe/crispasr) → Build aus `.devops/main.Dockerfile`.
+  - Für CPU gibt es upstream kein fertiges Image (nur CUDA) → eigener Build per GitHub Actions aus `.devops/main.Dockerfile`.
   - Vulkan-Variante existiert: `.devops/main-vulkan.Dockerfile` und `docker-compose.vulkan.yml` im Repo
     (braucht `/dev/dri` im Container, Gruppen `video`/`render`). `cohere_v2` initialisiert standardmäßig ein GPU-Backend (`crispasr_init_gpu_backend`); Vulkan-Performance dort ist upstream ungemessen (nur CUDA/Metal gemessen).
 - Modelle (Q8_0-GGUF auf Hugging Face):
@@ -25,7 +25,7 @@ wegen deutlich niedrigerer Fehlerrate auf Deutsch.
 
 ## Dateien in diesem Ordner
 - `docker-compose.yml`: Dienst `model-download` (lädt GGUF nach ./models) + Dienst `crispasr`
-  (Build direkt aus dem GitHub-Repo, Tag v0.8.59; Ports 10300 Wyoming, 8080 HTTP-API).
+  (fertiges Image von ghcr.io, gebaut per GitHub Actions; Ports 10300 Wyoming, 8080 HTTP-API).
 - `.env.example`: (nach `.env` kopieren) Modellwahl, Sprache, Threads, EXTRA_ARGS, UID/GID.
 
 ## Start
@@ -43,10 +43,9 @@ dann in der Sprachassistenten-Pipeline als Spracherkennung wählen.
   `--hotwords`, `--transcript-mode` sind im CLI vorhanden. Container-User ist uid 1000.
 
 ## Offene Punkte
-- Build und ersten Start real testen (Docker nicht in der Sandbox).
+- Ersten Start real testen (Docker nicht in der Sandbox).
 - Test per HTTP: `curl -F model=x -F language=de -F file=@test.wav http://localhost:8080/v1/audio/transcriptions`
-- Ggf. Vulkan-Variante aufsetzen.
-- Ggf. Hotwords für Raum-/Gerätenamen ergänzen.
+- Hotwords in `config/hotwords.txt` an eigene Raum-/Gerätenamen anpassen.
 
 ## Hotwords (umgesetzt)
 - `config/hotwords.txt` (ein Begriff pro Zeile) wird per `--hotwords-file` beim Start geladen; Änderung = `docker compose restart crispasr`.
@@ -66,3 +65,6 @@ dann in der Sprachassistenten-Pipeline als Spracherkennung wählen.
 ## Dependabot
 - `.github/dependabot.yml`: wöchentliche Updates für GitHub Actions (gruppiert) und Image-Tags in den Compose-Dateien.
 - Nicht abgedeckt: der CrispASR-Tag (`CRISPASR_VERSION`, Workflow-Input) und das Basis-Image `curlimages/curl:latest` ohne feste Version. Neue CrispASR-Releases manuell prüfen und den Workflow mit dem neuen Tag starten.
+
+## Hugging-Face-Token
+- Optional `HF_TOKEN` in `.env`; `model-download` sendet ihn als `Authorization: Bearer` (curl entfernt den Header bei Redirect auf fremde Hosts). Ohne Token wird kein Header gesendet.
