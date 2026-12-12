@@ -18,6 +18,8 @@ services:
     environment:
       HF_REPO: ${HF_REPO:-cstr/cohere-transcribe-2.0-nano-GGUF}
       MODEL_FILE: ${MODEL_FILE:-cohere-transcribe-2-nano-q8_0.gguf}
+      # Optional: Hugging-Face-Token (nur Lesezugriff nötig) für private/gated Repos oder höhere Limits
+      HF_TOKEN: ${HF_TOKEN:-}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -25,7 +27,8 @@ services:
           echo "Modell /models/$$MODEL_FILE ist schon vorhanden."
         else
           echo "Lade $$HF_REPO/$$MODEL_FILE ..."
-          curl -fL --retry 5 -o "/models/$$MODEL_FILE.part" \
+          curl -fL --retry 5 ${HF_TOKEN:+--header "Authorization: Bearer $$HF_TOKEN"} \
+            -o "/models/$$MODEL_FILE.part" \
             "https://huggingface.co/$$HF_REPO/resolve/main/$$MODEL_FILE" \
           && mv "/models/$$MODEL_FILE.part" "/models/$$MODEL_FILE"
         fi
