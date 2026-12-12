@@ -8,7 +8,8 @@ Result: OUT_FILE = manual hotwords (MANUAL_FILE) + names from Home Assistant, wi
 truncated to HOTWORDS_MAX. If the fetch fails, the last successful list (CACHE_FILE) is reused;
 the stack starts in any case.
 
-The selection and priority logic is adapted from wyoming-vulkan-whisper (MIT).
+The selection and priority logic is adapted from wyoming-vulkan-whisper (MIT License,
+Copyright (c) 2025 Michael Hansen); see the NOTICE file in the repository root.
 """
 
 from __future__ import annotations

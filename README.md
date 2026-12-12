@@ -121,4 +121,5 @@ Reference figures from a third-party test on a 4-core CPU: Nano about 22x real t
 
 ## Credits
 
-Hotword selection logic adapted from `wyoming-vulkan-whisper` (MIT).
+Hotword selection logic adapted from `wyoming-vulkan-whisper` (MIT, Copyright (c) 2025 Michael Hansen); see `NOTICE`.
+This project is licensed under the MIT License (see `LICENSE`).
