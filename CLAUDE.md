@@ -13,7 +13,7 @@ because of its much lower error rate on German.
     No wyoming_openai proxy needed.
   - Reports the language set via `-l` (here `de`) to Home Assistant; TTS is only reported if the model supports TTS.
   - Other useful flags: `--transcript-mode clean`, `--hotwords "A,B,C"`, `-t <threads>`.
-  - Upstream ships no prebuilt CPU image (CUDA only) → own build via GitHub Actions from `.devops/main.Dockerfile`.
+  - Upstream publishes prebuilt images at `ghcr.io/crispstrobe/crispasr` (CPU `main`, `main-vulkan`, `main-cuda`, ...; amd64 only), built from the same `.devops/*.Dockerfile` files by its `docker.yml` on `v*` tag pushes. Each release also gets immutable tags `main-<commit>` / `main-vulkan-<commit>`; v0.8.59 = commit `c7c452ce549859b03a99a17f300c39f36d64f638`. The moving tag `main` is the latest release. (An earlier version of these notes wrongly said there was no CPU image; we used to build it ourselves.)
   - A Vulkan variant exists: `.devops/main-vulkan.Dockerfile` and `docker-compose.vulkan.yml` in the repo
     (needs `/dev/dri` in the container, groups `video`/`render`). `cohere_v2` initializes a GPU backend by default (`crispasr_init_gpu_backend`); Vulkan performance there is unmeasured upstream (only CUDA/Metal measured).
 - Models (Q8_0 GGUF on Hugging Face):
@@ -25,7 +25,7 @@ because of its much lower error rate on German.
 
 ## Files in this folder
 - `docker-compose.yml`: services `model-download` (fetches the GGUF into ./models), `hotword-sync`, and `crispasr`
-  (prebuilt image from ghcr.io, built by GitHub Actions; ports 10300 Wyoming, 8080 HTTP API).
+  (official upstream image from ghcr.io, pinned by `CRISPASR_COMMIT`; ports 10300 Wyoming, 8080 HTTP API).
 - `.env.example`: (copy to `.env`) model choice, language, threads, EXTRA_ARGS, UID/GID.
 - `README.md`: user-facing documentation (English).
 
@@ -61,17 +61,18 @@ Running in production on CPU (Nano model); recognition is fast enough.
 - Hotwords come from the file OR `--hotwords` (the file overrides the flag).
 
 ## Vulkan (implemented, deliberately untested)
-- `docker compose -f docker-compose.yml -f docker-compose.vulkan.yml pull && ... up -d` (override: different Dockerfile, /dev/dri, groups video/render, image tag `-vulkan`).
+- `docker compose -f docker-compose.yml -f docker-compose.vulkan.yml pull && ... up -d` (override: upstream `main-vulkan-<commit>` image, /dev/dri, groups video/render).
 - Look for the Vulkan device in the log; force CPU with `-ng` in EXTRA_ARGS, force GPU with env `COHERE_DEVICE=vulkan`.
 - If Vulkan is slower than the CPU (possible on iGPUs): use the CPU variant. Compare both with `COHERE_BENCH=1`.
 
 ## Images via GitHub Actions
-- `.github/workflows/build-image.yml` builds the CPU and Vulkan images from a CrispASR tag (input `crispasr_version`) and pushes to `ghcr.io/frauhottelmann/crispasr-cohere:<tag>-cpu|-vulkan`. No local build anymore.
-- Start: Actions > "Build CrispASR images" > Run workflow. Then set the package to "public" (or `docker login ghcr.io`).
+- Only `hotword-sync` is built here (`build-hotword-sync.yml`). The former `build-image.yml` was removed: CrispASR now runs from the official upstream image (`main-<commit>` / `main-vulkan-<commit>`), which is built from the same Dockerfiles.
+- Upgrade CrispASR: set `CRISPASR_COMMIT` in `.env` to the commit of the new release tag (`git ls-remote https://github.com/CrispStrobe/CrispASR 'refs/tags/v*'`; verify the tag exists in the registry). The old self-built tags `ghcr.io/frauhottelmann/crispasr-cohere:v0.8.59-cpu|-vulkan` still exist but are no longer used or updated.
+- Not verified: the image contents (user, env) of the upstream image could not be inspected from the sandbox; equivalence rests on identical Dockerfiles. First `docker compose pull` on the real server confirms it.
 
 ## Dependabot
 - `.github/dependabot.yml`: weekly updates for GitHub Actions (grouped), image tags in the compose files, and the sync service's Dockerfile and pip dependency.
-- Not covered: the CrispASR tag (`CRISPASR_VERSION`, workflow input) and the base image `curlimages/curl:latest` without a fixed version. Check new CrispASR releases manually and run the workflow with the new tag.
+- Not covered: the CrispASR image tag (`CRISPASR_COMMIT`) and the base image `curlimages/curl:latest` without a fixed version. Check new CrispASR releases manually and update `CRISPASR_COMMIT`.
 
 ## Secrets (HF token, HA token)
 - Both tokens are Docker secrets (file-based, `./secrets/hf_token`, `./secrets/hass_token`, created by `scripts/init-secrets.sh`, mode 600, in `.gitignore`), NOT env vars.

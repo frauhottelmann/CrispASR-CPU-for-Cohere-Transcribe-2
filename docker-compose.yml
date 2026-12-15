@@ -63,8 +63,9 @@ services:
     restart: "no"
 
   crispasr:
-    # Prebuilt image from GitHub Actions (.github/workflows/build-image.yml)
-    image: ${CRISPASR_IMAGE:-ghcr.io/frauhottelmann/crispasr-cohere}:${CRISPASR_VERSION:-v0.8.59}-cpu
+    # Official upstream image (CPU build of .devops/main.Dockerfile), pinned to the commit of release v0.8.59.
+    # Change CRISPASR_COMMIT in .env to upgrade (the moving tag 'main' is the latest release).
+    image: ${CRISPASR_IMAGE:-ghcr.io/crispstrobe/crispasr}:main-${CRISPASR_COMMIT:-c7c452ce549859b03a99a17f300c39f36d64f638}
     depends_on:
       model-download:
         condition: service_completed_successfully

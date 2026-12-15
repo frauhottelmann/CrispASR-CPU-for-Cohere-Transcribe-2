@@ -8,7 +8,7 @@
 #   VIDEO_GID=$(getent group video | cut -d: -f3)   RENDER_GID=$(getent group render | cut -d: -f3)
 services:
   crispasr:
-    image: ${CRISPASR_IMAGE:-ghcr.io/frauhottelmann/crispasr-cohere}:${CRISPASR_VERSION:-v0.8.59}-vulkan
+    image: ${CRISPASR_IMAGE:-ghcr.io/crispstrobe/crispasr}:main-vulkan-${CRISPASR_COMMIT:-c7c452ce549859b03a99a17f300c39f36d64f638}
     group_add:
       - "${VIDEO_GID:-video}"
       - "${RENDER_GID:-render}"
