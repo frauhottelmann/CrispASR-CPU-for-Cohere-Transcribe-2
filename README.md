@@ -11,7 +11,7 @@ proxy is needed. Runs on the CPU, optionally with Vulkan (AMD/Intel GPU).
 | --- | --- |
 | `docker-compose.yml` | `model-download` (fetches the GGUF model), `hotword-sync` (hotwords from Home Assistant), `crispasr` (Wyoming server on port 10300, HTTP API on 8080) |
 | `docker-compose.vulkan.yml` | Override for the Vulkan (GPU) variant |
-| `.github/workflows/` | Build the images (CrispASR CPU/Vulkan and `hotword-sync`) and push them to ghcr.io |
+| `.github/workflows/` | Builds the `hotword-sync` image and pushes it to ghcr.io (CrispASR itself uses the official upstream images) |
 | `hotword-sync/` | Fetches names from Home Assistant and writes the hotword list |
 | `config/hotwords.txt` | Manual hotwords, one term per line |
 | `scripts/smoke-test.sh` | Checks health, HTTP transcription and the Wyoming port |
@@ -28,9 +28,11 @@ docker compose up -d
 docker compose logs -f crispasr
 ```
 
-Prerequisite: the images must exist and be readable by you. The GitHub Actions workflows push them to
-`ghcr.io/frauhottelmann/`; set the package to "public", otherwise run `docker login ghcr.io` first.
-To build a new CrispASR release: *Actions → Build CrispASR images → Run workflow* (input: tag, e.g. `v0.8.59`).
+Images: CrispASR runs from the official upstream image `ghcr.io/crispstrobe/crispasr` (`main-<commit>` for CPU,
+`main-vulkan-<commit>` for Vulkan), pinned to the commit of release v0.8.59. Only the small `hotword-sync` image is built here
+(`ghcr.io/frauhottelmann/crispasr-cohere-hotword-sync`, workflow `build-hotword-sync.yml`); set that package to "public"
+(or run `docker login ghcr.io`) so the server can pull it.
+To upgrade CrispASR, set `CRISPASR_COMMIT` in `.env` to the commit of the new release tag.
 
 In Home Assistant: *Settings → Devices & services → Add integration → Wyoming*, host = server IP, port `10300`.
 Then select it as the speech-to-text engine in your voice assistant pipeline.
@@ -52,7 +54,7 @@ scripts/smoke-test.sh test.wav
 | `EXTRA_ARGS` | empty | Extra CrispASR flags, e.g. `--transcript-mode clean` (removes fillers and repetitions) |
 | `HASS_URL` | empty | Home Assistant URL; together with the `hass_token` secret it enables the hotword sync |
 | `HOTWORDS_MAX` | `100` | Upper limit of the hotword list |
-| `CRISPASR_VERSION` | `v0.8.59` | Image tag |
+| `CRISPASR_COMMIT` | commit of v0.8.59 | Upstream image tag suffix: `main-<commit>` (CPU) / `main-vulkan-<commit>` |
 | `CRISPASR_UID`, `CRISPASR_GID` | `1000` | Owner of `./models` and `./config` |
 
 ### Secrets
